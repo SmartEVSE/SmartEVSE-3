@@ -261,11 +261,12 @@ void setPilot(bool On);
 #define MENU_PAIRING 47
 #define MENU_APPSERVER 48
 #define MENU_LEDMODE 49
-#define MENU_OFF 50                                                             // so access bit is reset and charging stops when pressing < button 2 seconds
-#define MENU_ON 51                                                              // so access bit is set and charging starts when pressing > button 2 seconds
-#define MENU_EXIT 52
+#define MENU_PARITY 50                                                          // Modbus parity
+#define MENU_OFF 51                                                             // so access bit is reset and charging stops when pressing < button 2 seconds
+#define MENU_ON 52                                                              // so access bit is set and charging starts when pressing > button 2 seconds
+#define MENU_EXIT 53
 
-#define MENU_STATE 53
+#define MENU_STATE 54
 
 class Button {
   public:

@@ -46,7 +46,7 @@
 #define EM_CHINT_3P 15
 #define EM_CARLO_CAVAZZI 16
 #define EM_CHINT_1P 17
-#define EM_UNUSED_SLOT4 18
+#define EM_INEPRO_V1 18
 #define EM_CUSTOM 19
 
 typedef enum mb_datatype {
@@ -71,6 +71,7 @@ struct EMstruct {
     int8_t EDivisor;        // 10^x
     uint16_t ERegister_Exp; // Total exported energy (kWh)
     int8_t EDivisor_Exp;    // 10^x
+    uint16_t Timeout;       // Response timeout (ms)
 };
 
 extern struct EMstruct EMConfig[];

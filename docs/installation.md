@@ -25,6 +25,7 @@ The following meters are directly supported as Mains or EV meter:
 - Sinotimer DTS6619
 - WAGO 879-30x0
 - Inepro PRO-380-Mod (should be configured as WAGO 879-30x0, seems to be identical)
+- Inepro PRO-380-Mod with V1.x firmware (configure as IneproV1, set MB PARITY to Even)
 - Schneider iEM3x5x
 - Chint DTSU666 (three phase)
 - Chint DDSU666 (single phase)

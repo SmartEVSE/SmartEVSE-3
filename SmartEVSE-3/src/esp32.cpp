@@ -1292,6 +1292,7 @@ void read_settings() {
 #endif
         maxTemp = preferences.getUShort("maxTemp", MAX_TEMPERATURE);
         LedMode = preferences.getUChar("LedMode", 0);
+        ModbusParity = preferences.getUChar("ModbusParity", 0);
         OcppMode = preferences.getUChar("OcppMode", OCPP_MODE);
 
         preferences.end();                                  
@@ -1369,6 +1370,7 @@ void write_settings(void) {
     PREFS_PUT_USHORT_IF_CHANGED("LCDPin", LCDPin);
     PREFS_PUT_BOOL_IF_CHANGED("MQTTSmartServer", MQTTSmartServer);
     PREFS_PUT_UCHAR_IF_CHANGED("LedMode", LedMode);
+    PREFS_PUT_UCHAR_IF_CHANGED("ModbusParity", ModbusParity);
     PREFS_PUT_UCHAR_IF_CHANGED("OcppMode", OcppMode);
 
     _LOG_I("settings saved\n");
@@ -1638,6 +1640,7 @@ bool handle_URI(struct mg_connection *c, struct mg_http_message *hm,  webServerR
         doc["settings"]["lock"] = Lock;
         doc["settings"]["cablelock"] = CableLock;
         doc["settings"]["ledmode"] = LedMode;
+        doc["settings"]["modbus_parity"] = ModbusParity;
         doc["settings"]["capacity_mode"] = CapacityMode;
         String intervalsStr = GetIntervalString();
         doc["settings"]["intervals"] = serialized(intervalsStr);   // ArduinoJson magic: parse string as JSON
@@ -3187,6 +3190,7 @@ void setup() {
     // Read all settings from non volatile memory; MQTTprefix will be overwritten if stored in NVS
     read_settings();                                                            // initialize with default data when starting for the first time
     validate_settings();
+    setModbusParity();
     ReadRFIDlist();                                                             // Read all stored RFID's from storage
 
     // Note that LittleFS is also used by OCPP
