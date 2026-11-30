@@ -40,7 +40,7 @@ struct EMstruct EMConfig[] = {
     {"Chint 3P",  ENDIANESS_HBF_HWF, 3, MB_DATATYPE_FLOAT32, 0x2000, 1, 0x200C, 3, 0x2012, 1, 0x101E, 0,0x1028, 0, 150}, // Chint DTSU666 (0.1V / mA / 0.1W / kWh)
     {"C.Gavazzi", ENDIANESS_HBF_LWF, 4, MB_DATATYPE_INT32,      0x0, 1,    0xC, 3,   0x28, 1,   0x34, 1,  0x4E, 1, 150}, // Carlo Gavazzi EM340 (0.1V / mA / 0.1W / 0.1kWh) 
     {"Chint 1P",  ENDIANESS_HBF_HWF, 3, MB_DATATYPE_FLOAT32, 0x2000, 1, 0x2002, 0, 0x2004,-3, 0x4000, 0,0x400A, 0, 150}, // Chint DDSU666 (0.1V / A / kW / kWh)
-    {"Unused 4",  ENDIANESS_LBF_LWF, 4, MB_DATATYPE_INT32,        0, 0,      0, 0,      0, 0,      0, 0,     0, 0, 150}, // unused slot for future new meters
+    {"IneproV1",  ENDIANESS_HBF_HWF, 3, MB_DATATYPE_FLOAT32, 0x2008, 0, 0x2068, 0, 0x2080,-3, 0x3020, 0,0x3040, 0, 500}, // Inepro PRO380-Mod V1.x firmware (V / A / kW / kWh) 8E1 / block read returns consecutive values
     {"Custom",    ENDIANESS_LBF_LWF, 4, MB_DATATYPE_INT32,        0, 0,      0, 0,      0, 0,      0, 0,     0, 0, 150}  // Last entry!
 };
 // WARNING: ONLY ADD new meters to the END of this ARRAY. The row number is stored in the config of the user, if you change the order YOU WILL RUIN THE CONFIGS OF USERS !!!!!!!
