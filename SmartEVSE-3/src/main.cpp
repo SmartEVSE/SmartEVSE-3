@@ -187,6 +187,7 @@ uint8_t ColorSolar[3] = {255, 170, 0};    // Orange
 uint8_t ColorCustom[3] = {0, 0, 255};    // Blue
 
 uint8_t LedMode = 0;                                                            // LED color scheme. 0:Standard / 1:Public
+uint8_t ModbusParity = 0;                                                       // Modbus parity. 0:None / 1:Even / 2:Odd
 
 //#define FW_UPDATE_DELAY 30        //DINGO TODO                                            // time between detection of new version and actual update in seconds
 #define FW_UPDATE_DELAY 3600                                                    // time between detection of new version and actual update in seconds
@@ -2652,6 +2653,10 @@ uint8_t setItemValue(uint8_t nav, uint16_t val) {
             ConfigureModbusMode(val);
             LoadBl = val;
             break;
+        case MENU_PARITY:
+            ModbusParity = val;
+            setModbusParity();
+            break;
         case MENU_EMCUSTOM_DATATYPE:
             EMConfig[EM_CUSTOM].DataType = (mb_datatype)val;
             break;
@@ -2830,6 +2835,8 @@ uint16_t getItemValue(uint8_t nav) {
             return MQTTSmartServer;
         case MENU_LEDMODE:
             return LedMode;
+        case MENU_PARITY:
+            return ModbusParity;
         case STATUS_SERIAL:
             return serialnr;
         default:

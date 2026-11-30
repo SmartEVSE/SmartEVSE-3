@@ -1038,6 +1038,7 @@ const char * getMenuItemOption(uint8_t nav) {
     const static char StrLoadBl[9][9]  = {"Disabled", "Master", "Node 1", "Node 2", "Node 3", "Node 4", "Node 5", "Node 6", "Node 7"};
     const static char StrSwitch[8][11] = {"Disabled", "Access B", "Access S", "Sma-Sol B", "Sma-Sol S", "Grid Relay", "Custom B", "Custom S"};
     const static char StrGrid[2][10] = {"4Wire", "3Wire"};
+    const static char StrParity[3][5] = {"None", "Even", "Odd"};
     const static char StrEnabled[] = "Enabled";
     const static char StrExitMenu[] = "MENU";
     extern const char StrRFIDReader[7][10];
@@ -1166,6 +1167,8 @@ const char * getMenuItemOption(uint8_t nav) {
         case MENU_LEDMODE:
             if (value) return "Public";
             else return "Standard";
+        case MENU_PARITY:
+            return StrParity[value];
         case MENU_EXIT:
             return StrExitMenu;
         default:
@@ -1234,6 +1237,13 @@ uint8_t getMenuItems (void) {
                 MenuItems[m++] = MENU_EMCUSTOM_EREGISTER;                       // - - Starting register for energy of custom electric meter
                 MenuItems[m++] = MENU_EMCUSTOM_EDIVISOR;                        // - - Divisor for energy of custom electric meter
             }
+        }
+    }
+    if (Mode || LoadBl) {                                                       // ? Modbus in use?
+        MenuItems[m++] = MENU_PARITY;                                           // - Parity of the Modbus bus (0:None / 1:Even / 2:Odd)
+    }
+    if (Mode) {                                                                 // ? Smart or Solar mode?
+        if (LoadBl < 2) {                                                       // - ? Load Balancing Disabled/Master?
             if (MainsMeter.Type) {                                              // Mainsmeter is configured and Load Balancing Disabled/Master?
                 MenuItems[m++] = MENU_MAINS;                                    // - Max Mains Amps (hard limit, limited by the MAINS connection) (A) (Mode:Smart/Solar)
                 MenuItems[m++] = MENU_MIN;                                      // - Minimal current the EV is happy with (A) (Mode:Smart/Solar or LoadBl:Master)

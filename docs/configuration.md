@@ -104,6 +104,13 @@ If EV METER is **HomeWizrd**, this setting appears:
 
 - **EV HST**: Select a networked meter through a list of mDNS discovered hosts. Select 'Discover' to manually re-scan for meters.
 
+## MB PARITY
+Parity of the Modbus bus. Must be the same on all connected devices.
+
+- **None**: 8N1 (default).
+- **Even**: 8E1.
+- **Odd**: 8O1.
+
 ## MAINS
 Only appears when a [MAINS MET](#mains-met) is configured. Set max mains current (10-200A) per phase.
 

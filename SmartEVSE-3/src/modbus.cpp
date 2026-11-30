@@ -30,6 +30,7 @@ struct ModBus MB;
 
 extern uint16_t Balanced[NR_EVSES];
 extern Node_t Node[NR_EVSES];
+extern uint8_t ModbusParity;
 extern uint8_t State;
 extern int16_t Isum;
 extern void setState(uint8_t NewState);
@@ -386,6 +387,12 @@ void requestCurrentMeasurement(uint8_t Meter, uint8_t Address) {
             requestMeasurement(Meter, Address, EMConfig[Meter].IRegister, 3);
             break;
     }  
+}
+
+
+void setModbusParity(void) {
+    static const uart_parity_t Parity[3] = {UART_PARITY_DISABLE, UART_PARITY_EVEN, UART_PARITY_ODD};
+    uart_set_parity(UART_NUM_1, Parity[ModbusParity]);
 }
 
 
