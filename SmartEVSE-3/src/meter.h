@@ -71,6 +71,7 @@ struct EMstruct {
     int8_t EDivisor;        // 10^x
     uint16_t ERegister_Exp; // Total exported energy (kWh)
     int8_t EDivisor_Exp;    // 10^x
+    uint16_t Timeout;       // Response timeout (ms)
 };
 
 extern struct EMstruct EMConfig[];

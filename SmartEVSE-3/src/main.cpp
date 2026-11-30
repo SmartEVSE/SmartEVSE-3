@@ -1963,6 +1963,7 @@ void ModbusRequestLoop() {
         // Slaves all have ModbusRequest at 0 so they never enter here
         switch (ModbusRequest) {                                            // State
             case 1:                                                         // PV kwh meter
+                setModbusTimeout();
                 ModbusRequest++;
                 // fall through
             case 2:                                                         // Sensorbox or kWh meter that measures -all- currents

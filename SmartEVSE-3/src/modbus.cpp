@@ -29,6 +29,7 @@
 struct ModBus MB;
 
 extern uint16_t Balanced[NR_EVSES];
+extern Node_t Node[NR_EVSES];
 extern uint8_t State;
 extern int16_t Isum;
 extern void setState(uint8_t NewState);
@@ -388,6 +389,17 @@ void requestCurrentMeasurement(uint8_t Meter, uint8_t Address) {
 }
 
 
+// The bus uses a shared single timeout, so use that of the slowest meter
+void setModbusTimeout(void) {
+    uint16_t Timeout = max(EMConfig[MainsMeter.Type].Timeout, EMConfig[CircuitMeter.Type].Timeout);
+    Timeout = max(Timeout, EMConfig[EVMeter.Type].Timeout);
+    for (uint8_t n = 1; n < NR_EVSES; n++) {
+        if (Node[n].Online) Timeout = max(Timeout, EMConfig[Node[n].EVMeter].Timeout);
+    }
+    MBclient.setTimeout(Timeout);
+}
+
+
 /**
  * Map a Modbus register to an item ID (MENU_xxx or STATUS_xxx)
  * 
@@ -710,7 +722,7 @@ void ConfigureModbusMode(uint8_t newmode) {
             if (newmode != 255) MBserver.end();
             _LOG_A("ConfigureModbusMode2 task free ram: %u\n", uxTaskGetStackHighWaterMark( NULL ));
 
-            MBclient.setTimeout(150);                       // Set modbus timeout to 150ms.
+            setModbusTimeout();
             MBclient.onDataHandler(&MBhandleData);
             MBclient.onErrorHandler(&MBhandleError);
             // Start ModbusRTU Master background task
