@@ -1,0 +1,5 @@
+# Never commit the TLS server key/cert. They are generated at build time by gen_cert.py
+# (see platformio.ini extra_scripts). Committing the private key means every device shares
+# the same key (CWE-321/CWE-798). For production, provision a per-device key instead.
+key.pem
+cert.pem
