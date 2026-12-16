@@ -15,6 +15,7 @@
 #include <ESPmDNS.h>
 #include <Update.h>
 #include <Preferences.h>
+#include "esp_random.h"            // esp_random() for web API key generation (CWE-306/862 fix)
 #include "esp_efuse.h"
 
 #ifndef SENSORBOX_VERSION
@@ -1692,6 +1693,60 @@ static int countConnections(struct mg_mgr *mgr) {
 // indenting lower level two spaces to stay compatible with old StartWebServer
 // We use the same event handler function for HTTP and HTTPS connections
 // fn_data is NULL for plain HTTP, and non-NULL for HTTPS
+// ---- Web API authentication (CWE-306 / CWE-862 remediation) --------------------------------
+// State-changing HTTP requests (every POST, plus /reboot, /erasesettings, /autoupdate, /save)
+// require a secret supplied as "X-API-Key: <key>" or "Authorization: Bearer <key>".
+// /update is intentionally NOT gated here: it enforces its own signature-based policy (signed
+// images are trusted unauthenticated; unsigned images require the physical button gate).
+// Secure by default: if no key is configured, a random one is generated on first use and printed
+// to the serial log. Retrieve it there, then set your own with  POST /settings  (web_apikey=...).
+// Build with -DWEB_AUTH_OPTIONAL to restore the previous, unauthenticated behaviour.
+static String WebApiKey;
+static bool   WebApiKeyLoaded = false;
+
+static void webAuthInit() {
+    if (WebApiKeyLoaded) return;
+    WebApiKeyLoaded = true;
+    if (preferences.begin("settings", false)) {
+        WebApiKey = preferences.getString("web_apikey", "");
+#ifndef WEB_AUTH_OPTIONAL
+        if (WebApiKey.isEmpty()) {                               // never leave the UI open by default
+            char k[33];
+            for (int i = 0; i < 16; i++) snprintf(k + i*2, 3, "%02x", (unsigned)(esp_random() & 0xff));
+            WebApiKey = k;
+            preferences.putString("web_apikey", WebApiKey);
+            _LOG_A("WEB AUTH: generated new API key: %s\n", WebApiKey.c_str());
+        }
+#endif
+        preferences.end();
+    }
+#ifndef WEB_AUTH_OPTIONAL
+    _LOG_A("WEB AUTH: enabled. Send 'X-API-Key: %s' on POST/reboot requests.\n", WebApiKey.c_str());
+#else
+    if (WebApiKey.isEmpty()) _LOG_W("WEB AUTH: DISABLED (built with -DWEB_AUTH_OPTIONAL and no key set).\n");
+#endif
+}
+
+static bool webIsMutating(struct mg_http_message *hm) {
+    if (hm->method.len == 4 && !memcmp("POST", hm->method.buf, 4)) return true;
+    static const char *mut[] = { "/reboot", "/erasesettings", "/autoupdate", "/save" };
+    for (unsigned i = 0; i < sizeof(mut)/sizeof(mut[0]); i++)
+        if (mg_match(hm->uri, mg_str(mut[i]), NULL)) return true;
+    return false;
+}
+
+static bool webAuthorized(struct mg_http_message *hm) {
+    if (WebApiKey.isEmpty()) return true;                        // not configured -> allow (bootstrap / opt-out)
+    struct mg_str *h = mg_http_get_header(hm, "X-API-Key");
+    if (h && h->len == (size_t)WebApiKey.length() &&
+        !memcmp(h->buf, WebApiKey.c_str(), h->len)) return true;
+    h = mg_http_get_header(hm, "Authorization");                 // also accept "Authorization: Bearer <key>"
+    if (h && h->len == (size_t)WebApiKey.length() + 7 &&
+        !memcmp(h->buf, "Bearer ", 7) &&
+        !memcmp(h->buf + 7, WebApiKey.c_str(), WebApiKey.length())) return true;
+    return false;
+}
+
 static void fn_http_server(struct mg_connection *c, int ev, void *ev_data) {
   if (ev == MG_EV_ACCEPT) {
     // Limit concurrent connections to prevent socket exhaustion
@@ -1786,6 +1841,15 @@ static void fn_http_server(struct mg_connection *c, int ev, void *ev_data) {
         !mg_match(hm->uri, mg_str("/wifiscan"),      NULL) &&
         !mg_match(hm->uri, mg_str("/erasesettings"), NULL)) {
         mg_http_reply(c, 403, "Content-Type: text/plain\r\n", "Not available in portal mode");
+        return;
+    }
+    // Require authentication for state-changing requests. Skipped during WiFi portal setup
+    // (WIFImode == 2, no key yet / /save must stay reachable) and for /update (own signature policy).
+    webAuthInit();
+    if (WIFImode != 2 && webIsMutating(hm) &&
+        !mg_match(hm->uri, mg_str("/update"), NULL) && !webAuthorized(hm)) {
+        mg_http_reply(c, 401, "Content-Type: text/plain\r\nWWW-Authenticate: Bearer\r\n",
+                      "Unauthorized: a valid X-API-Key (or Authorization: Bearer) is required");
         return;
     }
     // handles URI and response, returns true if handled, false if not
@@ -2127,6 +2191,14 @@ static void fn_http_server(struct mg_connection *c, int ev, void *ev_data) {
 #endif
         } else if (mg_http_match_uri(hm, "/settings") && !memcmp("POST", hm->method.buf, hm->method.len)) {
             DynamicJsonDocument doc(64);
+            if (request->hasParam("web_apikey")) {              // set/rotate the web API key (CWE-306/862 fix)
+                WebApiKey = request->getParam("web_apikey")->value();
+                if (preferences.begin("settings", false)) {
+                    preferences.putString("web_apikey", WebApiKey);
+                    preferences.end();
+                }
+                doc["web_apikey_set"] = !WebApiKey.isEmpty();
+            }
 #if MQTT
             if (request->hasParam("mqtt_update") && request->getParam("mqtt_update")->value().toInt() == 1) {
 
