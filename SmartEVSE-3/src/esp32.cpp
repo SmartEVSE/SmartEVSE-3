@@ -161,6 +161,7 @@ String PairingPin = "";
 SemaphoreHandle_t buttonMutex = xSemaphoreCreateMutex();
 uint8_t ButtonStateOverride = 0x07;                                         // Possibility to override the buttons via API
 uint32_t LastBtnOverrideTime = 0;                                           // Avoid UI buttons getting stuck
+volatile uint8_t ButtonStatePhysical = 0x07;                                // Raw physical button sample (NEVER the API override); used to arm unsigned OTA
 bool LCDPasswordOK = false;                                                 // LCD web control PIN verification state
 extern uint8_t ChargeDelay;
 extern uint8_t NoCurrent;
@@ -441,6 +442,7 @@ void getButtonState() {
             pinMatrixOutAttach(PIN_LCD_SDO_B3, VSPID_IN_IDX, false, false); // re-attach MOSI pin
             pinMode(PIN_LCD_A0_B2, OUTPUT);                        // switch pin back to output
         }
+        ButtonStatePhysical = ButtonState;                        // record the real sample (the API-override path above never reaches here)
     }
     xSemaphoreGive(buttonMutex);
 }
