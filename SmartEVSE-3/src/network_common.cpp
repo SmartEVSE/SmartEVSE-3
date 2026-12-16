@@ -1979,6 +1979,27 @@ static void fn_http_server(struct mg_connection *c, int ev, void *ev_data) {
               res = -5;
             } else {
                 if (!memcmp(file,"firmware.bin", sizeof("firmware.bin")) || !memcmp(file,"firmware.debug.bin", sizeof("firmware.debug.bin"))) {
+                    // SECURITY: unsigned firmware is accepted only while a human physically holds the
+                    // < and > buttons on the device. ButtonStatePhysical is the raw GPIO sample taken by
+                    // getButtonState(); it is never written from the (spoofable) button-override API, so
+                    // this gate cannot be armed remotely. Signed images (firmware.signed.bin, below) are
+                    // trusted by their signature and need no such gate.
+                    //   -DUNSIGNED_OTA_REQUIRE_AUTH : also require web auth (needs the web-auth change)
+                    //   -DALLOW_UNSIGNED_OTA        : skip the physical gate entirely (bench / CI only)
+                    extern volatile uint8_t ButtonStatePhysical;
+#ifdef ALLOW_UNSIGNED_OTA
+                    bool unsigned_ota_ok = true;
+#else
+                    bool unsigned_ota_ok = ((ButtonStatePhysical & 0x05) == 0);   // both < and > held
+#ifdef UNSIGNED_OTA_REQUIRE_AUTH
+                    unsigned_ota_ok = unsigned_ota_ok && webAuthorized(hm);
+#endif
+#endif
+                    if (!unsigned_ota_ok) {
+                        _LOG_A("Rejected unsigned firmware (%s): hold the < and > buttons to allow it.\n", file);
+                        mg_http_reply(c, 403, "", "Unsigned firmware rejected. Hold the < and > buttons on the device to allow an unsigned flash, or upload firmware.signed.bin.");
+                        res = -6;
+                    } else {
                     if(!offset) {
                         _LOG_A("Update Start: %s\n", file);
                         if(!Update.begin((ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000, U_FLASH)) {
@@ -2004,6 +2025,7 @@ static void fn_http_server(struct mg_connection *c, int ev, void *ev_data) {
                             Update.printError(Serial);
                         }
                     }
+                    } // end unsigned_ota_ok
                 } else //end of firmware.bin
                 if (!memcmp(file,"firmware.signed.bin", sizeof("firmware.signed.bin")) || !memcmp(file,"firmware.debug.signed.bin", sizeof("firmware.debug.signed.bin"))) {
     #define dump(X)   for (int i= 0; i< SIGNATURE_LENGTH; i++) _LOG_A_NO_FUNC("%02x", X[i]); _LOG_A_NO_FUNC(".\n");
