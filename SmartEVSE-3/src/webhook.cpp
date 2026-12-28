@@ -129,6 +129,7 @@ static void webhookLoadQueueLocked(void) {
         buf[len] = '\0';
         size_t restored = webhook.deserialize(buf);
         if (restored) _LOG_A("Webhook: restored %u queued session(s) from storage\n", (unsigned)restored);
+        if (webhook.sessionActive()) _LOG_A("Webhook: restored active session from storage (meter_start=%ld Wh)\n", (long)webhook.sessionMeterStart());
         free(buf);
     }
     file.close();
@@ -182,7 +183,7 @@ static void webhookTask(void *parameter) {
         xSemaphoreTake(webhookWake, pdMS_TO_TICKS(1000));
 
         for (;;) {
-            // Contract: geldige NTP-tijdsync v󳲠verzending (ISO-8601 timestamps)
+            // Contract: geldige NTP-tijdsync v��verzending (ISO-8601 timestamps)
             if (!WebhookEnabled || !WebhookUrl[0] || !WebhookToken[0] || !LocalTimeSet) break;
 
             const char *tmpl = WebhookTemplate[0] ? WebhookTemplate : WEBHOOK_DEFAULT_TEMPLATE;
@@ -278,9 +279,13 @@ void webhookService(void) {
     if (xSemaphoreTake(webhookMutex, pdMS_TO_TICKS(100)) != pdTRUE) return;
     // Same definition of "connected" as the web UI uses for car_connected
     bool ev_connected = (pilot != PILOT_12V);
+    bool was_active = webhook.sessionActive();
     bool changed = webhook.feed(ev_connected, EVMeter.Import_active_energy, now);
     size_t pending = webhook.queued();
-    if (changed) webhookPersistLocked();
+    // Persist on every session-boundary change (start AND completion): the
+    // WAS2 line keeps the in-progress session across a power failure, so the
+    // MID meter chain (meter_start_wh/meter_end_wh) stays intact after reboot.
+    if (changed || was_active != webhook.sessionActive()) webhookPersistLocked();
     xSemaphoreGive(webhookMutex);
 
     if (changed) _LOG_A("Webhook: charging session completed and queued (%u queued)\n", (unsigned)pending);
