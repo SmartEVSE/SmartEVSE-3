@@ -470,6 +470,95 @@ void test_template_unknown_placeholder_kept(void) {
     TEST_ASSERT_TRUE(strstr(payload, "\"sid\":\"SE-42-1700000000-1\"") != NULL);
 }
 
+
+// ---------------------------------------------------------------------------
+// 6a. Power outage mid-session: the active session is persisted (WAS2 line) and
+//     restored after a reboot, so the MID meter chain stays intact.
+// ---------------------------------------------------------------------------
+void test_active_session_survives_simulated_power_outage(void) {
+    WebhookCore a;
+    a.set_id_prefix("SE-9");
+    uint32_t t = 1700000000u;
+
+    // Plug in and charge 500 Wh, then "power failure" (serialize + fresh instance)
+    TEST_ASSERT_FALSE(a.feed(true, 1000, t));
+    TEST_ASSERT_FALSE(a.feed(true, 1500, t + 600));
+    TEST_ASSERT_TRUE(a.sessionActive());
+
+    size_t need = a.serialize(NULL, 0);
+    TEST_ASSERT_TRUE(need > 0);
+    std::string blob(need, '\0');
+    TEST_ASSERT_TRUE(a.serialize(&blob[0], need) > 0);
+    TEST_ASSERT_TRUE(blob.find("WAS2 1 1 1000 ") != std::string::npos);
+
+    // "Reboot": a fresh instance restores the in-progress session
+    WebhookCore b;
+    b.set_id_prefix("SE-9");
+    b.deserialize(blob.c_str());
+    TEST_ASSERT_TRUE(b.sessionActive());
+    TEST_ASSERT_EQUAL_INT32(1000, b.sessionMeterStart());
+
+    // EV still connected after the outage: the SAME session continues
+    TEST_ASSERT_FALSE(b.feed(true, 1800, t + 3600));
+    TEST_ASSERT_TRUE(b.sessionActive());
+
+    // Unplug: session completes with the ORIGINAL meter_start
+    TEST_ASSERT_TRUE(b.feed(false, 2200, t + 7200));
+    TEST_ASSERT_EQUAL_UINT32(1, b.queued());
+    WebhookSession s;
+    TEST_ASSERT_TRUE(b.peekDue(t + 7200, &s));
+    TEST_ASSERT_EQUAL_INT32(1000, s.meter_start_wh);
+    TEST_ASSERT_EQUAL_INT32(2200, s.meter_stop_wh);
+    TEST_ASSERT_EQUAL_UINT32(t, s.start_time);
+    TEST_ASSERT_EQUAL_UINT32(t + 7200, s.end_time);
+}
+
+// ---------------------------------------------------------------------------
+// 6b. Unplugged while the EVSE was off: after the reboot the restored session
+//     is completed at the first feed(false), meter chaining stays intact.
+// ---------------------------------------------------------------------------
+void test_unplug_during_outage_completes_restored_session(void) {
+    WebhookCore a;
+    a.set_id_prefix("SE-9");
+    uint32_t t = 1700000000u;
+    TEST_ASSERT_FALSE(a.feed(true, 5000, t));
+    TEST_ASSERT_FALSE(a.feed(true, 5300, t + 300));
+
+    size_t need = a.serialize(NULL, 0);
+    std::string blob(need, '\0');
+    TEST_ASSERT_TRUE(a.serialize(&blob[0], need) > 0);
+
+    WebhookCore b;
+    b.set_id_prefix("SE-9");
+    b.deserialize(blob.c_str());
+    TEST_ASSERT_TRUE(b.sessionActive());
+
+    // EV was unplugged during the outage: the first feed(false) completes it
+    TEST_ASSERT_TRUE(b.feed(false, 5300, t + 3600));
+    TEST_ASSERT_EQUAL_UINT32(1, b.queued());
+    WebhookSession s;
+    TEST_ASSERT_TRUE(b.peekDue(t + 3600, &s));
+    TEST_ASSERT_EQUAL_INT32(5000, s.meter_start_wh);
+    TEST_ASSERT_EQUAL_INT32(5300, s.meter_stop_wh);
+    TEST_ASSERT_EQUAL_UINT32(t, s.start_time);
+}
+
+// ---------------------------------------------------------------------------
+// 6c. Backward compatibility: queue files written before the WAS2 line (no
+//     active session) still load, with the session state inactive.
+// ---------------------------------------------------------------------------
+void test_deserialize_legacy_format_without_session_line(void) {
+    WebhookCore c;
+    const char *legacy = "WQ1 7\nSE-7-1700000000-1|1000|2000|1700000000|1700003600|0|0\n";
+    TEST_ASSERT_EQUAL_UINT32(1, c.deserialize(legacy));
+    TEST_ASSERT_EQUAL_UINT32(7, c.id_counter());
+    TEST_ASSERT_FALSE(c.sessionActive());
+    WebhookSession s;
+    TEST_ASSERT_TRUE(c.peekDue(1700003600, &s));
+    TEST_ASSERT_EQUAL_INT32(1000, s.meter_start_wh);
+    TEST_ASSERT_EQUAL_INT32(2000, s.meter_stop_wh);
+}
+
 int runUnityTests(void) {
     UNITY_BEGIN();
     RUN_TEST(test_regular_session_with_pauses_yields_one_session);
@@ -490,6 +579,9 @@ int runUnityTests(void) {
     RUN_TEST(test_iso8601_format);
     RUN_TEST(test_url_validation_https_only);
     RUN_TEST(test_ca_validation);
+    RUN_TEST(test_active_session_survives_simulated_power_outage);
+    RUN_TEST(test_unplug_during_outage_completes_restored_session);
+    RUN_TEST(test_deserialize_legacy_format_without_session_line);
     return UNITY_END();
 }
 
