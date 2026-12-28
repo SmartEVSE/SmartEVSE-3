@@ -120,6 +120,7 @@ class WebhookCore {
     bool feed(bool ev_connected, int32_t meter_wh, uint32_t now_epoch);
 
     bool    sessionActive(void) const { return active_; }
+    int32_t sessionMeterStart(void) const { return session_meter_start_; }
     size_t  queued(void) const { return count_; }
 
     // Delivery side
@@ -130,11 +131,20 @@ class WebhookCore {
     void clear(void);                  // empty the queue (erasesettings), keeps id counter
 
     // Persistence: plain-text, one record per line (LittleFS and host friendly).
+    // Layout:
+    //   WQ1 <id_counter>
+    //   WAS2 <active> <was_connected> <session_meter_start_wh> <session_start_time>
+    //   <session_id>|<meter_start_wh>|<meter_stop_wh>|<start_time>|<end_time>|<attempts>|<next_retry>
+    // The WAS2 line persists the in-progress session, so a power failure
+    // mid-session does not break the MID meter chain: after a reboot the
+    // session continues (or is completed at unplug) with the ORIGINAL
+    // meter_start_wh. Files written without a WAS2 line (older firmware)
+    // still load; the session state then simply stays inactive.
     // serialize() returns the number of bytes needed (including terminating NUL)
     // when buf == NULL, or the number of bytes written (excluding NUL) on success.
     size_t serialize(char *buf, size_t buf_len) const;
     // Restores a queue written by serialize() (buf must be NUL-terminated).
-    // Returns the number of restored records.
+    // Returns the number of restored queue records.
     size_t deserialize(const char *buf);
 
     // session id prefix and counter (persist both so ids stay unique over reboots)
