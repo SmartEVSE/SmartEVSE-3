@@ -33,7 +33,7 @@ Idempotency-Key: <session_id>
 X-Request-ID: <session_id>
 ```
 
-De token wordt dus als header meegestuurd, en is adem᳠beschikbaar als
+De token wordt dus als header meegestuurd, en is adem�beschikbaar als
 `{{token}}` in de payload-template, zodat de partner API hem ook als
 identificatieveld (ID) kan gebruiken. Er is geen OAuth-flow: bij 401/403 wordt
 de sessie met backoff opnieuw geprobeerd (het token is statische config).
@@ -51,7 +51,7 @@ Het contract vereist **HTTPS** (AWS ACM-certificaat). Daarom:
   ingesteld via `webhook_ca` (max 3800 chars, NVS-opslag). Leeg = de embedded
   Amazon Root CA 1; de tekst `default` wist de custom CA. De settings-API
   retourneert alleen `ca_set` (true/false), nooit het cert zelf.
-- V󳲠de eerste verzending wacht de zend-taak op een geldige **NTP-tijdsync**
+- V��de eerste verzending wacht de zend-taak op een geldige **NTP-tijdsync**
   (`LocalTimeSet`), zodat `session_start`/`session_end` als ISO-8601 UTC
   (bijv. `2026-05-01T08:00:00Z`) kloppen. Dit geldt ook voor sessies die na een
   reboot uit de queue worden hersteld.
@@ -80,7 +80,7 @@ Beschikbare placeholders:
 
 Onbekende placeholders (typo's) worden letterlijk overgenomen. Let op: `{{kwh}}`
 en de meter-velden zijn getallen en horen in de template zonder aanhalingstekens
-te staan; tekstvelden juist m鴠aanhalingstekens. Een leeg template-veld gebruikt
+te staan; tekstvelden juist m aanhalingstekens. Een leeg template-veld gebruikt
 het standaard schema.
 
 - `session_id` is stabiel over alle retry-pogingen heen; de ontvangende API kan
@@ -120,6 +120,14 @@ getrackt.
 - Elke afgeronde sessie wordt direct weggeschreven naar LittleFS
   (`/webhook_queue.txt`, max 10 sessies). Bij een volle queue valt de oudste
   sessie weg. De queue overleeft reboot, WiFi-uitval en stroomuitval.
+- De **actieve sessie** (bezig met laden) wordt ebenfalls weggeschreven (regel
+  `WAS2 ...` in hetzelfde bestand) zodra de sessie start en bij elke wijziging.
+  Na een stroomuitval mid-sessie herstelt de EVSE de sessie bij het opstarten:
+  de sessie loopt gewoon door (of wordt bij het uithalen während de stroom
+  weg was direct afgerond) met de **originele `meter_start_wh`**. Zo blijft de
+  MID-meterketen (`meter_start_wh` van de volgende sessie = `meter_end_wh` van
+  de vorige) intact, ook na een stroomuitval. Queue-bestanden zonder `WAS2`-regel
+  (oudere firmware) laden gewoon zonder actieve sessie.
 - HTTP 200/201/202/409: record verwijderd uit de queue.
 - 401/403/5xx/timeout/connectiefout: record blijft in de queue, exponentiele
   backoff (30 s, 60 s, 120 s, ... max 1 uur), met dezelfde `session_id`.
