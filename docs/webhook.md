@@ -120,10 +120,10 @@ getrackt.
 - Elke afgeronde sessie wordt direct weggeschreven naar LittleFS
   (`/webhook_queue.txt`, max 10 sessies). Bij een volle queue valt de oudste
   sessie weg. De queue overleeft reboot, WiFi-uitval en stroomuitval.
-- De **actieve sessie** (bezig met laden) wordt ebenfalls weggeschreven (regel
+- De **actieve sessie** (bezig met laden) wordt eveneens weggeschreven (regel
   `WAS2 ...` in hetzelfde bestand) zodra de sessie start en bij elke wijziging.
   Na een stroomuitval mid-sessie herstelt de EVSE de sessie bij het opstarten:
-  de sessie loopt gewoon door (of wordt bij het uithalen während de stroom
+  de sessie loopt gewoon door (of wordt bij het uithalen w�hrend de stroom
   weg was direct afgerond) met de **originele `meter_start_wh`**. Zo blijft de
   MID-meterketen (`meter_start_wh` van de volgende sessie = `meter_end_wh` van
   de vorige) intact, ook na een stroomuitval. Queue-bestanden zonder `WAS2`-regel
