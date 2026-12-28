@@ -51,6 +51,9 @@ bool WebhookCore::feed(bool ev_connected, int32_t meter_wh, uint32_t now_epoch) 
         // Plug removed from the vehicle (Unplug): complete the session.
         // Intermediate pauses never changed ev_connected, so they were part
         // of this same session and did NOT split it.
+        // After a reboot the persisted state (active_/was_connected_) is
+        // restored by deserialize(), so a session interrupted by a power
+        // failure is still completed here with its ORIGINAL meter_start.
         if (active_) {
             WebhookSession s;
             memset(&s, 0, sizeof(s));
@@ -121,9 +124,15 @@ void WebhookCore::clear(void) {
 size_t WebhookCore::serialize(char *buf, size_t buf_len) const {
     // Line format (one record per line, pipe separated):
     //   WQ1 <id_counter>
+    //   WAS2 <active> <was_connected> <session_meter_start_wh> <session_start_time>
     //   <session_id>|<meter_start_wh>|<meter_stop_wh>|<start_time>|<end_time>|<attempts>|<next_retry>
+    // The WAS2 line persists the in-progress session so a power failure
+    // mid-session does not break the MID meter chain (see deserialize()).
     size_t need = 0;
     need += (size_t)snprintf(NULL, 0, "WQ1 %lu\n", (unsigned long)id_counter_);
+    need += (size_t)snprintf(NULL, 0, "WAS2 %u %u %ld %lu\n",
+                       active_ ? 1u : 0u, was_connected_ ? 1u : 0u,
+                       (long)session_meter_start_, (unsigned long)session_start_time_);
     for (size_t i = 0; i < count_; i++) {
         const WebhookSession &s = queue_[i];
         need += (size_t)snprintf(NULL, 0, "%s|%ld|%ld|%lu|%lu|%u|%lu\n",
@@ -138,6 +147,9 @@ size_t WebhookCore::serialize(char *buf, size_t buf_len) const {
 
     char *p = buf;
     p += sprintf(p, "WQ1 %lu\n", (unsigned long)id_counter_);
+    p += sprintf(p, "WAS2 %u %u %ld %lu\n",
+                 active_ ? 1u : 0u, was_connected_ ? 1u : 0u,
+                 (long)session_meter_start_, (unsigned long)session_start_time_);
     for (size_t i = 0; i < count_; i++) {
         const WebhookSession &s = queue_[i];
         p += sprintf(p, "%s|%ld|%ld|%lu|%lu|%u|%lu\n",
@@ -173,6 +185,21 @@ size_t WebhookCore::deserialize(const char *buf) {
         if (len >= sizeof(linebuf)) len = sizeof(linebuf) - 1;
         memcpy(linebuf, line, len);
         linebuf[len] = '\0';
+
+        // WAS2 line: restore the in-progress session (power-failure recovery).
+        // Older files without a WAS2 line simply keep the session inactive.
+        if (strncmp(linebuf, "WAS2 ", 5) == 0) {
+            unsigned act, wc;
+            long ms;
+            unsigned long st;
+            if (sscanf(linebuf + 5, "%u %u %ld %lu", &act, &wc, &ms, &st) == 4) {
+                active_ = (act != 0);
+                was_connected_ = (wc != 0);
+                session_meter_start_ = (int32_t)ms;
+                session_start_time_ = (uint32_t)st;
+            }
+            continue;
+        }
 
         char id[WEBHOOK_ID_MAX];
         long ms, me;
@@ -348,4 +375,3 @@ bool webhook_ca_valid(const char *pem) {
     return strstr(pem, "-----BEGIN CERTIFICATE-----") != NULL &&
            strstr(pem, "-----END CERTIFICATE-----") != NULL;
 }
-
