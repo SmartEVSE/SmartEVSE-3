@@ -176,11 +176,81 @@ static int webhookHttpPost(const char *url, const uint8_t *payload, size_t paylo
 
 // ---- delivery (own task, never blocks the load balancing loops) -------------
 
+// Fill the template variables from the configuration (shared by the sender
+// task and the one-shot test push).
+static void webhookFillVars(WebhookTemplateVars *v) {
+    memset(v, 0, sizeof(*v));
+    strncpy(v->token, WebhookToken, sizeof(v->token) - 1);
+    strncpy(v->customer_ref, WebhookCustomerRef, sizeof(v->customer_ref) - 1);
+    if (WebhookChargerId[0]) {
+        strncpy(v->charger_id, WebhookChargerId, sizeof(v->charger_id) - 1);
+    } else {
+        snprintf(v->charger_id, sizeof(v->charger_id), "SE-%u", (unsigned)serialnr);
+    }
+}
+
+// ---- one-shot test push (web UI "Test push": communication/contract check) ---
+// Never uses the durable queue and never retries: a manual test must not
+// interfere with real sessions. The id is recognizable (TEST) so the partner
+// API can filter or deduplicate test records.
+
+static volatile bool webhookTestPending = false;
+static volatile int  webhookTestResult = 0;   // 0 = no test run yet
+
+// Runs in the sender task; returns the HTTP code or a negative error code.
+static int webhookDoTestPush(void) {
+    if (!WebhookUrl[0] || !WebhookToken[0]) return -2;
+    if (!LocalTimeSet) return -3;                 // timestamps must be real epoch values
+    uint32_t now = (uint32_t)time(NULL);
+
+    WebhookSession s;
+    memset(&s, 0, sizeof(s));
+    snprintf(s.session_id, sizeof(s.session_id), "SE-%u-TEST-%lu",
+             (unsigned)serialnr, (unsigned long)now);
+    s.meter_start_wh = 0;
+    s.meter_stop_wh  = 1000;                      // fictitious 1.000 kWh
+    s.start_time     = now;
+    s.end_time       = now;
+
+    const char *tmpl = WebhookTemplate[0] ? WebhookTemplate : WEBHOOK_DEFAULT_TEMPLATE;
+    WebhookTemplateVars v;
+    webhookFillVars(&v);
+
+    size_t need = webhook_render_template(NULL, 0, tmpl, &s, &v);
+    if (need == 0) return -4;
+    char *payload = (char *)malloc(need);
+    if (!payload) return -5;
+    size_t payload_len = webhook_render_template(payload, need, tmpl, &s, &v);
+
+    int code = webhookHttpPost(WebhookUrl, (const uint8_t *)payload, payload_len,
+                              WebhookToken, s.session_id);
+    free(payload);
+    return code;
+}
+
+int webhookTestPushRequest(void) {
+    if (!WebhookEnabled || !WebhookUrl[0] || !WebhookToken[0]) return -2;
+    webhookTestPending = true;
+    if (webhookWake) xSemaphoreGive(webhookWake);  // wake the sender task now
+    return 0;
+}
+
+int webhookTestPushResult(void) {
+    return webhookTestResult;
+}
+
 static void webhookTask(void *parameter) {
     (void)parameter;
     for (;;) {
         // Sleep until there is work, or 1 s passes so backoff deadlines are honoured
         xSemaphoreTake(webhookWake, pdMS_TO_TICKS(1000));
+
+        // One-shot test push requested from the web UI (one-shot: no queue, no retry)
+        if (webhookTestPending) {
+            webhookTestPending = false;
+            webhookTestResult = webhookDoTestPush();
+            _LOG_A("Webhook: test push %s -> HTTP %d\n", webhookTestResult > 0 ? "sent" : "failed", webhookTestResult);
+        }
 
         for (;;) {
             // Contract: geldige NTP-tijdsync v��verzending (ISO-8601 timestamps)
@@ -199,14 +269,7 @@ static void webhookTask(void *parameter) {
             // Template values from the configuration; external charger id
             // falls back to the EVSE serial when not configured.
             WebhookTemplateVars v;
-            memset(&v, 0, sizeof(v));
-            strncpy(v.token, WebhookToken, sizeof(v.token) - 1);
-            strncpy(v.customer_ref, WebhookCustomerRef, sizeof(v.customer_ref) - 1);
-            if (WebhookChargerId[0]) {
-                strncpy(v.charger_id, WebhookChargerId, sizeof(v.charger_id) - 1);
-            } else {
-                snprintf(v.charger_id, sizeof(v.charger_id), "SE-%u", (unsigned)serialnr);
-            }
+            webhookFillVars(&v);
 
             // Render the payload from the template (variable length: size it first)
             size_t need = webhook_render_template(NULL, 0, tmpl, &s, &v);
@@ -289,6 +352,8 @@ void webhookService(void) {
     xSemaphoreGive(webhookMutex);
 
     if (changed) _LOG_A("Webhook: charging session completed and queued (%u queued)\n", (unsigned)pending);
+    // A session that ended without enqueue passed the 0 kWh filter: never drop silently
+    if (was_active && !webhook.sessionActive() && !changed) _LOG_A("Webhook: session ended with 0 kWh (meterStop <= meterStart), not queued\n");
 
     // Wake the sender task whenever there is work to do
     if (WebhookEnabled && WebhookUrl[0] && pending) xSemaphoreGive(webhookWake);
