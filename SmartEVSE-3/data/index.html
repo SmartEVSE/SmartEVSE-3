@@ -242,6 +242,10 @@
           <span>Status</span>
           <b id="webhook-status">&mdash;</b>
         </div>
+        <div class="row" style="margin-bottom:8px">
+          <span>Last test push</span>
+          <b id="webhook-test-result">&mdash;</b>
+        </div>
         <details id="webhook-details">
           <summary style="cursor:pointer;font-size:13px;color:var(--fg2);margin-bottom:8px">Edit settings</summary>
           <div class="fields" style="align-items:center">
@@ -274,7 +278,7 @@
               </label>
             </div>
             <div id="webhook-meter-warning" class="err" style="display:none;margin-top:8px;font-size:13px">No EV meter (MID/Modbus) configured: the webhook needs meter_start_wh/meter_end_wh, so sessions cannot be measured.</div>
-            <div class="actions" style="margin-top:10px"><button class="btn pri" id="webhook-save">Save Webhook</button></div>
+            <div class="actions" style="margin-top:10px"><button class="btn" id="webhook-test" title="Send one fictitious session (1.000 kWh, id SE-&lt;serial&gt;-TEST-...) to the configured endpoint. One-shot: not queued, not retried">Test push</button> <button class="btn pri" id="webhook-save">Save Webhook</button></div>
           </div>
         </details>
       </div>
@@ -596,6 +600,16 @@ function render() {
       $("webhook-ca").placeholder = d.webhook.ca_set ? "unchanged (custom CA set)" : "unchanged (embedded Amazon Root CA 1)";
     }
     $("webhook-meter-warning").style.display = (wen && d.webhook.meter_ok === false) ? "" : "none";
+    const tr = d.webhook.test_result;
+    let trt = "";
+    if (tr === -2) trt = "not configured";
+    else if (tr === -3) trt = "NTP not synced yet";
+    else if (tr === -4 || tr === -5) trt = "payload error";
+    else if (tr < 0) trt = "connection error/timeout";
+    else if (tr === 200 || tr === 201 || tr === 202 || tr === 409) trt = "HTTP " + tr + " (delivered)";
+    else if (tr === 401 || tr === 403 || tr >= 500) trt = "HTTP " + tr + " (temporary error, not retried)";
+    else trt = "HTTP " + tr + " (rejected)";
+    $("webhook-test-result").textContent = tr ? trt : "\u2014";
   }
 
   if (d.ocpp) {
@@ -725,6 +739,14 @@ $("webhook-save").onclick = function () {
   postSettings(p).then((ok) => {
     if (ok) { toast("Webhook settings saved"); $("webhook-details").open = false; $("webhook-token").value = ""; poll(); }
   });
+};
+$("webhook-test").onclick = function () {
+  this.disabled = true;
+  fetch("/settings?webhook_test=1", { method: "POST", cache: "no-store" })
+    .then((r) => r.json())
+    .then((j) => { toast("Test push: " + (j.webhook_test || "started")); setTimeout(poll, 2500); })
+    .catch(() => toast("Test push request failed"))
+    .finally(() => { this.disabled = false; });
 };
 
 
