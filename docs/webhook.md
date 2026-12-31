@@ -85,7 +85,18 @@ het standaard schema.
 
 - `session_id` is stabiel over alle retry-pogingen heen; de ontvangende API kan
   duplicaten dedupliceren (idempotency_key = request_id = session_id).
-- Sessies met 0 kWh (meterStop <= meterStart) worden niet gepusht.
+- Sessies met 0 kWh (meterStop <= meterStart) worden niet gepusht, maar wel gelogd (\`Webhook: session ended with 0 kWh ...\`): een sessie wordt nooit stil gedropt.
+
+## Test-push (communicatiecheck zonder echte sessie)
+
+Via de webinterface ("Test push") stuurt de EVSE eenmalig een **fictieve sessie** naar het geconfigureerde endpoint: id \`SE-<serial>-TEST-<epoch>\`, 1.000 kWh, start = eind = nu. De push:
+
+- gebruikt het geconfigureerde template, token en TLS-instellingen (dus exact dezelfde code-path als een echte push);
+- gaat **niet** via de durable queue en wordt **niet** retried, dus een test verstoort echte sessies niet;
+- draait in de webhook-zendtaak, de webserver blokkeert niet;
+- het resultaat (HTTP-code) verschijnt als "Last test push" in de status en in de log. 200/201/202/409 = afgeleverd; 401/403/5xx = tijdelijk probleem; overige 4xx = permanent geweigerd.
+
+Trigger via de API: \`POST /settings?webhook_test=1\` (resultaat afterwards uitlezen via \`GET /settings\` -> \`webhook.test_result\`). Handig om endpoint, bearer token, TLS-certificaat en het payload-contract te valideren tegen bv. een mock-endpoint voordat er echte sessies worden gepusht.
 
 **Succes = HTTP 202** (batch geaccepteerd). 200/201/409 worden ook als succes
 geclassificeerd: **201 = sessie nieuw aangemaakt, 200 = sessie was al bekend**
