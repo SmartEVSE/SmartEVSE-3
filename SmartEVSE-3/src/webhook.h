@@ -61,4 +61,17 @@ extern size_t webhookQueued(void);
 // Drop all queued sessions and remove the queue file (used by /erasesettings)
 extern void webhookResetQueue(void);
 
+// One-shot TEST push (from the web UI, "Test push" button): sends a single
+// fictitious session (id "SE-<serial>-TEST-<epoch>", 1.000 kWh) to the
+// configured endpoint, WITHOUT using the durable queue and WITHOUT retries,
+// so a communication/contract check never interferes with real sessions.
+// The actual send runs in the webhook sender task (never blocks the web
+// server). Returns 0 when the request was accepted, -2 when the webhook is
+// disabled or URL/token are not configured.
+extern int webhookTestPushRequest(void);
+// Result of the last test push: 0 = no test run yet, >0 = HTTP status code,
+// -1 = timeout/connection error, -2 = not configured, -3 = NTP not synced,
+// -4/-5 = payload render/memory error.
+extern int webhookTestPushResult(void);
+
 #endif
